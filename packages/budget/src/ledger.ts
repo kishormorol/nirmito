@@ -79,10 +79,20 @@ export interface Meter {
 }
 
 export function meter(ledger: CostLedgerMeta): Meter {
-  const phases = Object.keys(ledger.phaseBudgets).map((phase) => ({ phase, spent: spentInPhase(ledger, phase), budget: ledger.phaseBudgets[phase]! }));
-  const apiEquivalent = round(ledger.entries.reduce((s, e) => s + (e.apiEquivalentCost ?? 0), 0));
-  const tokens = ledger.entries.reduce((t, e) => ({ input: t.input + e.inputTokens, output: t.output + e.outputTokens }), { input: 0, output: 0 });
-  return { currency: ledger.currency, tier: ledger.tier, total: spentTotal(ledger), budgetTotal: ledger.budgetTotal, phases, calls: ledger.entries.length, apiEquivalent, tokens };
+  const spent = new Map<string, number>();
+  const tokens = { input: 0, output: 0 };
+  let total = 0, apiEquivalent = 0;
+  for (const entry of ledger.entries) {
+    total += entry.cost;
+    spent.set(entry.phase, (spent.get(entry.phase) ?? 0) + entry.cost);
+    apiEquivalent += entry.apiEquivalentCost ?? 0;
+    tokens.input += entry.inputTokens;
+    tokens.output += entry.outputTokens;
+  }
+  const phases = Object.entries(ledger.phaseBudgets).map(([phase, budget]) => ({
+    phase, spent: round(spent.get(phase) ?? 0), budget,
+  }));
+  return { currency: ledger.currency, tier: ledger.tier, total: round(total), budgetTotal: ledger.budgetTotal, phases, calls: ledger.entries.length, apiEquivalent: round(apiEquivalent), tokens };
 }
 
 /** Plain-language rendering, like a taxi meter. */
